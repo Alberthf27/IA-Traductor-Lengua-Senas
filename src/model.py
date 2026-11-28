@@ -80,3 +80,66 @@ class ImprovedASLModel(nn.Module):
         # Clasificación final
         logits = self.classifier(context)  # shape: (batch, num_classes)
         return logits
+
+
+class CompactLSPModel(nn.Module):
+    """
+    Arquitectura compacta CNN 1D + Bi-GRU + Atención para Lengua de Señas Peruana (LSP).
+    Cuando use_velocity=True, concatena la velocidad temporal (Δx) duplicando
+    los canales de entrada (138 -> 276) y aplica LayerNorm + Dropout reforzado.
+    """
+    def __init__(self, num_classes, input_dim=138, hidden_dim=96, dropout=0.45, use_velocity=True):
+        super().__init__()
+        self.use_velocity = use_velocity
+        eff_dim = input_dim * 2 if use_velocity else input_dim
+        self.in_norm = nn.LayerNorm(eff_dim)
+        self.conv = nn.Sequential(
+            nn.Conv1d(eff_dim, 128, kernel_size=3, padding=1),
+            nn.BatchNorm1d(128),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Conv1d(128, 128, kernel_size=3, padding=1),
+            nn.BatchNorm1d(128),
+            nn.GELU(),
+            nn.Dropout(dropout),
+        )
+        self.gru = nn.GRU(
+            input_size=128,
+            hidden_size=hidden_dim,
+            num_layers=2,
+            batch_first=True,
+            bidirectional=True,
+            dropout=dropout,
+        )
+        self.attention = nn.Sequential(
+            nn.Linear(hidden_dim * 2, 64),
+            nn.Tanh(),
+            nn.Linear(64, 1),
+        )
+        self.classifier = nn.Sequential(
+            nn.Linear(hidden_dim * 2, 128),
+            nn.BatchNorm1d(128),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(128, num_classes),
+        )
+
+    def forward(self, x):
+        if x.dim() == 5:
+            b, s = x.shape[0], x.shape[1]
+            x = x.view(b, s, -1)
+
+        if self.use_velocity:
+            vel = torch.zeros_like(x)
+            vel[:, 1:, :] = x[:, 1:, :] - x[:, :-1, :]
+            x = torch.cat([x, vel], dim=-1)
+
+        x = self.in_norm(x)
+        x = x.transpose(1, 2)
+        x = self.conv(x)
+        x = x.transpose(1, 2)
+
+        gru_out, _ = self.gru(x)
+        attn_weights = F.softmax(self.attention(gru_out), dim=1)
+        context = torch.sum(attn_weights * gru_out, dim=1)
+        return self.classifier(context)

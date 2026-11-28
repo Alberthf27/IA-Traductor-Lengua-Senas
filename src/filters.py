@@ -1,3 +1,5 @@
+import collections
+import time
 import numpy as np
 
 class EMALandmarkFilter:
@@ -36,3 +38,69 @@ class EMALandmarkFilter:
 
     def reset(self):
         self.smoothed_pts = None
+
+
+class PredictionStabilizer:
+    """
+    Filtro temporal de estabilidad por voto mayoritario y control de repetición.
+    Evita parpadeos de un solo fotograma y previene repeticiones infinitas cuando
+    la mano permanece quieta en una misma seña.
+    """
+    def __init__(self, window_size=6, min_consistent=4, repeat_cooldown_sec=1.8, absent_reset_frames=5):
+        self.window = collections.deque(maxlen=window_size)
+        self.min_consistent = min_consistent
+        self.repeat_cooldown_sec = repeat_cooldown_sec
+        self.absent_reset_frames = absent_reset_frames
+        self.last_emitted_label = None
+        self.last_emit_time = 0.0
+        self.absent_frames = 0
+
+    def update(self, candidate_label, is_apex=False, now=None):
+        """
+        Registra la etiqueta candidata del fotograma actual y decide si la
+        predicción es estable y si debe agregarse a la oración.
+        """
+        if now is None:
+            now = time.time()
+
+        self.absent_frames = 0
+        self.window.append(candidate_label)
+
+        valid_labels = [lbl for lbl in self.window if lbl is not None]
+        if not valid_labels:
+            return {"stable_label": None, "should_commit": False, "stability_progress": 0.0}
+
+        top_label, top_count = collections.Counter(valid_labels).most_common(1)[0]
+        progress = min(1.0, top_count / max(1, self.min_consistent))
+
+        if top_count < self.min_consistent:
+            return {"stable_label": None, "should_commit": False, "stability_progress": progress}
+
+        stable_label = top_label
+        should_commit = (
+            stable_label != self.last_emitted_label
+            or (
+                stable_label == self.last_emitted_label
+                and is_apex
+                and (now - self.last_emit_time) >= self.repeat_cooldown_sec
+            )
+        )
+
+        if should_commit:
+            self.last_emitted_label = stable_label
+            self.last_emit_time = now
+
+        return {"stable_label": stable_label, "should_commit": should_commit, "stability_progress": 1.0}
+
+    def on_no_hands(self):
+        """Limpia la ventana activa cuando no hay manos y reinicia la última seña tras ausencia prolongada."""
+        self.absent_frames += 1
+        self.window.clear()
+        if self.absent_frames >= self.absent_reset_frames:
+            self.last_emitted_label = None
+
+    def reset(self):
+        self.window.clear()
+        self.last_emitted_label = None
+        self.last_emit_time = 0.0
+        self.absent_frames = 0

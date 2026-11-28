@@ -7,7 +7,28 @@ class MorphosyntacticSentenceAssembler:
     aplicando concordancia, modismos corteses y signos de entonación.
     """
     PHRASE_PATTERNS = [
-        # Saludos y cortesía
+        # Frases esenciales LSP Perú (patrones más largos primero)
+        (["Yo", "Caminar", "Casa"], "Voy caminando a casa."),
+        (["Yo", "No", "Comer"], "No quiero comer."),
+        (["Yo", "No", "Pensar"], "No creo eso."),
+        (["Yo", "No", "Bien"], "No me siento bien."),
+        (["Yo", "Comer"], "Quiero comer."),
+        (["Yo", "Casa"], "Voy a casa."),
+        (["Yo", "Caminar"], "Voy a caminar."),
+        (["Yo", "Bien"], "Estoy bien."),
+        (["Yo", "Pensar"], "Estoy pensando."),
+        (["Sí", "Bien"], "Sí, estoy bien."),
+        (["No", "Comer"], "No quiero comer."),
+        (["No", "Bien"], "No estoy bien."),
+        (["Cómo", "Tú"], "¿Cómo estás?"),
+        (["Tú", "Cómo"], "¿Cómo estás?"),
+        (["Tú", "Bien"], "¿Estás bien?"),
+        (["Cuánto", "Comer"], "¿Cuánto cuesta la comida?"),
+        (["Hermano", "Casa"], "Mi hermano está en casa."),
+        (["Mamá", "Casa"], "Mi mamá está en casa."),
+        (["Hermano", "Bien"], "Mi hermano está bien."),
+        (["Mamá", "Bien"], "Mi mamá está bien."),
+        # Saludos y cortesía (ASL)
         (["Hola", "Amigo"], "¡Hola, amigo!"),
         (["Buenos días", "Profesor"], "¡Buenos días, profesor!"),
         (["Buenos días", "Amigo"], "¡Buenos días, amigo!"),
@@ -39,6 +60,14 @@ class MorphosyntacticSentenceAssembler:
         "Cansado": "Estoy cansado.",
         "Agua": "Agua.",
         "Comida": "Comida.",
+        "Bien": "Estoy bien.",
+        "Cómo": "¿Cómo estás?",
+        "Cuánto": "¿Cuánto cuesta?",
+        "Sí": "Sí.",
+        "No": "No.",
+        "Comer": "Quiero comer.",
+        "Hermano": "Mi hermano.",
+        "Mamá": "Mi mamá.",
     }
 
     def assemble(self, tokens):

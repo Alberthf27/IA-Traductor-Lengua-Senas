@@ -47,62 +47,52 @@ def analyze_gestures_and_words(spatial_data, motion_history):
     all_fingers_open = index_ext and middle_ext and ring_ext and pinky_ext
     fist_closed = not index_ext and not middle_ext and not ring_ext and not pinky_ext
     
-    # Coordenadas globales de la mano
-    wrist_y = active_raw[0, 1] # 0 es arriba de la pantalla, 1 es abajo
-    wrist_x = active_raw[0, 0] # 0 es izquierda, 1 es derecha
-    
+    # Coordenadas globales representativas de la mano (centro de palma + muñeca)
+    palm_y = float(np.mean(active_raw[[0, 9, 12], 1]))  # 0 es arriba de la pantalla, 1 es abajo
+    palm_x = float(np.mean(active_raw[[0, 9], 0]))      # 0 es izquierda, 1 es derecha
+    dx_nose = abs(palm_x - nose[0]) if nose is not None else 0.0
+
     # Historial de movimiento en los últimos frames
     vel_x = 0.0
     vel_y = 0.0
     if len(motion_history) >= 4:
         vel_x = motion_history[-1][0] - motion_history[0][0]
         vel_y = motion_history[-1][1] - motion_history[0][1]
-        
+
     speed_x = abs(vel_x)
     speed_y = abs(vel_y)
-    
-    # Altura relativa de la muñeca respecto al centro del rostro (nariz)
+
+    # Altura relativa del centro de la mano respecto al centro del rostro (nariz)
     # y = 0 está arriba, y = 1 está abajo
-    is_near_head = False
-    is_near_chin = False
-    is_near_chest = False
     if nose is not None:
-        diff_y = wrist_y - nose[1] # Negativo = arriba de la nariz; Positivo = debajo de la nariz
-        if diff_y < 0.05:
-            # Mano a la altura de los ojos, sien o frente
-            is_near_head = True
-        elif 0.05 <= diff_y <= 0.25:
-            # Mano a la altura de la boca o barbilla
-            is_near_chin = True
-        else:
-            # Mano en el pecho / torso
-            is_near_chest = True
+        diff_y = palm_y - nose[1]  # Negativo = arriba de la nariz; Positivo = debajo de la nariz
+        is_near_head = diff_y < 0.02
+        is_near_chin = 0.02 <= diff_y <= 0.22
+        is_near_chest = diff_y > 0.22
     else:
-        is_near_head = wrist_y < 0.38
-        is_near_chin = 0.38 <= wrist_y <= 0.58
-        is_near_chest = wrist_y > 0.58
+        is_near_head = palm_y < 0.34
+        is_near_chin = 0.34 <= palm_y <= 0.56
+        is_near_chest = palm_y > 0.56
 
     # -------------------------------------------------------------
     # 1. "HOLA" (HELLO en ASL):
-    # En ASL, "Hello" es un saludo militar que parte de la sien y se proyecta hacia afuera,
-    # o mano abierta a la altura de la cabeza saludando.
+    # Saludo militar / mano abierta a la altura de la cabeza, sin descender bruscamente.
     # -------------------------------------------------------------
-    if all_fingers_open and is_near_head:
-        # Si la mano está arriba cerca de la cabeza y se mueve o saluda
+    if all_fingers_open and is_near_head and not (vel_y > 0.025 and speed_y > speed_x * 1.5):
         return {"word": "hello", "spanish": "Hola", "conf": 0.94}
 
     # -------------------------------------------------------------
     # 2. "GRACIAS" (THANK YOU en ASL):
-    # Mano plana B que sale desde la barbilla/labios hacia adelante.
+    # Mano plana B a la altura de la barbilla/boca y alineada horizontalmente con el rostro.
     # -------------------------------------------------------------
-    if all_fingers_open and is_near_chin and not is_near_head:
+    if all_fingers_open and is_near_chin and (nose is None or dx_nose < 0.24):
         return {"word": "thank_you", "spanish": "Gracias", "conf": 0.93}
 
     # -------------------------------------------------------------
     # 3. "POR FAVOR" (PLEASE en ASL):
-    # Mano abierta sobre el pecho.
+    # Mano abierta frotando lateral/circularmente sobre el pecho (evita falsos positivos al bajar la mano).
     # -------------------------------------------------------------
-    if all_fingers_open and is_near_chest and (speed_x > 0.005 or speed_y > 0.005):
+    if all_fingers_open and is_near_chest and speed_x > 0.008 and speed_x >= speed_y * 0.5:
         return {"word": "please", "spanish": "Por favor", "conf": 0.90}
 
     # -------------------------------------------------------------
@@ -130,17 +120,17 @@ def analyze_gestures_and_words(spatial_data, motion_history):
 
     # -------------------------------------------------------------
     # 7. "SÍ" (YES en ASL):
-    # Puño cerrado subiendo y bajando (asintiendo).
+    # Puño cerrado asintiendo verticalmente.
     # -------------------------------------------------------------
-    if fist_closed and speed_y > 0.010:
+    if fist_closed and speed_y > 0.012 and speed_y > speed_x * 1.3:
         return {"word": "yes", "spanish": "Sí", "conf": 0.92}
 
     # -------------------------------------------------------------
     # 8. "NO" (NO en ASL):
-    # Índice y medio cerrándose rápidamente contra el pulgar.
+    # Índice y medio cerrándose contra el pulgar, fuera de la zona de Comer.
     # -------------------------------------------------------------
     dist_no = np.linalg.norm(active_norm[4] - active_norm[8])
-    if dist_no < 0.05 and not ring_ext and not pinky_ext:
+    if dist_no < 0.055 and not ring_ext and not pinky_ext and not thumb_ext and not is_near_chin:
         return {"word": "no", "spanish": "No", "conf": 0.89}
 
     # -------------------------------------------------------------
@@ -164,13 +154,13 @@ def analyze_gestures_and_words(spatial_data, motion_history):
 
     # -------------------------------------------------------------
     # 11. "AYUDA" (HELP en ASL):
-    # Dos manos: una mano plana con la otra en puño con pulgar arriba encima.
+    # Dos manos juntas con desplazamiento hacia arriba o movimiento lateral con puño.
     # -------------------------------------------------------------
     if has_left and has_right:
         raw_l = spatial_data["left_raw"]
         raw_r = spatial_data["right_raw"]
         dist_hands = np.linalg.norm(raw_l[0] - raw_r[0])
-        if dist_hands < 0.20 and (speed_y > 0.005 or speed_x > 0.005):
+        if dist_hands < 0.20 and (vel_y < -0.005 or (speed_x > 0.010 and not all_fingers_open)):
             return {"word": "help", "spanish": "Ayuda", "conf": 0.92}
 
     return None

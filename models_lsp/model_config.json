@@ -1,0 +1,65 @@
+{
+  "architecture": "CompactLSPModel",
+  "input_dim": 138,
+  "hidden_dim": 96,
+  "dropout": 0.45,
+  "use_velocity": true,
+  "palm_normalized": false,
+  "seq_len": 30,
+  "num_classes": 13,
+  "num_parameters": 492726,
+  "best_epoch": 90,
+  "best_val_acc": 0.756578947368421,
+  "best_val_loss": 1.3432245756450452,
+  "test_acc": 0.7105263157894737,
+  "test_f1_macro": 0.7391891619282275,
+  "classes": [
+    "BIEN",
+    "CAMINAR",
+    "CASA",
+    "COMER",
+    "CUÁNTO",
+    "CÓMO",
+    "HERMANO",
+    "MAMÁ",
+    "NO",
+    "PENSAR",
+    "SÍ",
+    "TÚ",
+    "YO"
+  ],
+  "dataset_sources": [
+    "PUCP Aprendo en Casa 2020 (HDOAGH)",
+    "PUCP-DGI156 (OJYYYS)"
+  ],
+  "pucp_test_official": {
+    "num_videos": 6,
+    "accuracy": 0.5,
+    "details": [
+      {
+        "real": "BIEN",
+        "pred": "YO"
+      },
+      {
+        "real": "COMER",
+        "pred": "BIEN"
+      },
+      {
+        "real": "CASA",
+        "pred": "CASA"
+      },
+      {
+        "real": "CAMINAR",
+        "pred": "CAMINAR"
+      },
+      {
+        "real": "NO",
+        "pred": "NO"
+      },
+      {
+        "real": "PENSAR",
+        "pred": "NO"
+      }
+    ]
+  }
+}
