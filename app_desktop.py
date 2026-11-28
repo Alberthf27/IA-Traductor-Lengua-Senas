@@ -19,16 +19,18 @@ def run_desktop():
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
-    recognizer = ASLRecognizer(confidence_threshold=0.35)
+    recognizer = ASLRecognizer(confidence_threshold=0.60, mode="words")
     tts = TextToSpeechManager()
     assembler = MorphosyntacticSentenceAssembler()
 
+    modes = ["words", "letters", "auto"]
+    mode_labels = {"words": "PALABRAS", "letters": "LETRAS", "auto": "MIXTO"}
     sentence_tokens = []
     last_spoken_label = ""
-    last_added_time = 0
     t_prev = time.time()
 
     print("[*] Sistema listo.")
+    print("    - Tecla 'M': Cambiar modo (Palabras / Letras / Mixto)")
     print("    - Tecla 'C': Limpiar la oración acumulada")
     print("    - Tecla 'V': Leer la oración completa en voz alta")
     print("    - Tecla 'Q': Salir")
@@ -49,21 +51,13 @@ def run_desktop():
         t_prev = curr_time
 
         label_es = pred_info.get("spanish_label")
-        label_en = pred_info.get("english_label")
         conf = pred_info.get("confidence", 0.0)
-        is_apex = pred_info.get("is_apex", False)
 
-        # Disparo fluido: Agregar a la frase en el ápice o al cambiar de seña
-        if label_es:
-            should_add = (is_apex and label_es != last_spoken_label) or \
-                         (label_es != last_spoken_label and (curr_time - last_added_time > 1.2)) or \
-                         (curr_time - last_added_time > 3.0)
-
-            if should_add:
-                sentence_tokens.append(label_es)
-                tts.speak_async(label_es)
-                last_spoken_label = label_es
-                last_added_time = curr_time
+        # Disparo estabilizado: agregar a la frase solo cuando PredictionStabilizer confirma
+        if label_es and pred_info.get("should_commit", False):
+            sentence_tokens.append(label_es)
+            tts.speak_async(label_es)
+            last_spoken_label = label_es
 
         # --- HUD GRÁFICO SUPERPUESTO ---
         # 1. Barra superior: Oración ensamblada de lenguaje natural
@@ -76,11 +70,14 @@ def run_desktop():
         # 2. Barra inferior: Diagnóstico de seña actual, FPS y estado
         cv2.rectangle(annotated_frame, (0, 435), (640, 480), (15, 15, 15), -1)
         if label_es:
-            current_status = f"Detectado: {label_es} ({conf*100:.0f}%)"
+            current_status = f"[{mode_labels[recognizer.mode]}] {label_es} ({conf*100:.0f}%)"
             color_stat = (0, 255, 0)
+        elif pred_info.get("raw_spanish_label"):
+            current_status = f"[{mode_labels[recognizer.mode]}] Confirmando: {pred_info['raw_spanish_label']}..."
+            color_stat = (0, 215, 255)
         else:
             motion_state = pred_info.get("motion", {}).get("state", "IDLE")
-            current_status = f"Estado: {motion_state}" if pred_info.get("hands_detected") else "Esperando manos..."
+            current_status = f"[{mode_labels[recognizer.mode]}] {motion_state}" if pred_info.get("hands_detected") else f"[{mode_labels[recognizer.mode]}] Esperando manos..."
             color_stat = (180, 180, 180)
 
         cv2.putText(annotated_frame, current_status, (15, 465),
@@ -88,13 +85,17 @@ def run_desktop():
         cv2.putText(annotated_frame, f"FPS: {fps:.0f}", (530, 465),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (100, 200, 255), 2)
 
-        cv2.imshow("Traductor Inteligente de Senas [Q: Salir | C: Limpiar | V: Leer]", annotated_frame)
+        cv2.imshow("Traductor Inteligente de Senas [Q: Salir | M: Modo | C: Limpiar | V: Leer]", annotated_frame)
         key = cv2.waitKey(1) & 0xFF
         if key == ord('q'):
             break
+        elif key == ord('m'):
+            next_idx = (modes.index(recognizer.mode) + 1) % len(modes)
+            recognizer.set_mode(modes[next_idx])
         elif key == ord('c'):
             sentence_tokens.clear()
             last_spoken_label = ""
+            recognizer.reset_state()
         elif key == ord('v'):
             if sentence_tokens:
                 tts.speak_async(frase_ensamblada)

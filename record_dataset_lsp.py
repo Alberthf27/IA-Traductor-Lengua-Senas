@@ -29,17 +29,23 @@ def run_collector():
 
     num_samples_to_record = int(input("¿Cuántas repeticiones desea grabar para esta seña? (Recomendado: 15-30): ") or "15")
 
-    cap = cv2.VideoCapture(0)
+    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
     if not cap.isOpened():
-        print("[!] Error abriendo cámara web.")
+        cap = cv2.VideoCapture(0)
+    if not cap.isOpened():
+        print("[!] Error abriendo cámara web. Cierra Streamlit u otra app que la esté usando.")
         return
 
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     extractor = LandmarkExtractor()
 
-    print(f"\n[*] Todo listo para grabar '{label_name}'.")
-    print("    - Presiona 'ESPACIO' para iniciar la captura de una repetición.")
+    win_name = "Grabador de Dataset LSP"
+    cv2.namedWindow(win_name, cv2.WINDOW_NORMAL)
+    cv2.setWindowProperty(win_name, cv2.WND_PROP_TOPMOST, 1)
+
+    print(f"\n[*] Cámara lista para grabar '{label_name}'. Mira la ventana '{win_name}'.")
+    print("    - Presiona 'ESPACIO' (con la ventana de la cámara seleccionada) para grabar.")
     print("    - Presiona 'Q' para salir y guardar.")
 
     current_recorded = 0
@@ -83,8 +89,8 @@ def run_collector():
                 if not ret_rec:
                     break
                 frame_rec = cv2.flip(frame_rec, 1)
-                feats, ann_rec, _, _ = extractor.extract_landmarks(frame_rec)
-                sequence_data.append(feats)
+                feats, ann_rec, _, spatial_data = extractor.extract_landmarks(frame_rec)
+                sequence_data.append(spatial_data.get("lsp_features", feats))
 
                 pct = int((len(sequence_data) / seq_len) * 100)
                 cv2.putText(ann_rec, f"GRABANDO: {pct}%", (200, 240), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 3)

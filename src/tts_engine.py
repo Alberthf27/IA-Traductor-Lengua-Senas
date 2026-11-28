@@ -1,6 +1,6 @@
 import os
+import io
 import threading
-import tempfile
 import functools
 from gtts import gTTS
 
@@ -73,21 +73,17 @@ class TextToSpeechManager:
     @functools.lru_cache(maxsize=128)
     def generate_audio_bytes(self, text: str) -> bytes:
         """
-        Genera audio en bytes con caché en RAM (LRU Cache).
-        La primera vez genera el audio; las siguientes llamadas tardan 0.00 ms.
+        Genera audio MP3 en memoria con caché en RAM (LRU Cache).
+        Ideal para reproducción directa en navegador (Streamlit Cloud / móvil).
         """
-        if not text:
+        if not text or not text.strip():
             return None
         try:
-            tts = gTTS(text=text, lang='es', slow=False)
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".mp3") as fp:
-                temp_filename = fp.name
-            tts.save(temp_filename)
-            with open(temp_filename, "rb") as f:
-                audio_bytes = f.read()
-            if os.path.exists(temp_filename):
-                os.remove(temp_filename)
-            return audio_bytes
+            buf = io.BytesIO()
+            tts = gTTS(text=text.strip(), lang='es', slow=False)
+            tts.write_to_fp(buf)
+            buf.seek(0)
+            return buf.read()
         except Exception as e:
             print(f"[!] Error generando audio caché: {e}")
             return None

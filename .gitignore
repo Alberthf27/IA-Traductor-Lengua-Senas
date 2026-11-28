@@ -17,6 +17,7 @@ __pycache__/
 
 # Datos temporales de grabaciones
 data/*.npz
+data/pucp_raw/
 !data/.gitkeep
 
 # IDE y sistema operativo
